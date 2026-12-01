@@ -1,0 +1,94 @@
+---
+- name: Configure PXE Server for Ubuntu 24.04 Autoinstall
+  hosts: pxeserver
+  become: true
+
+  tasks:
+    - name: Stop and disable ufw
+      ansible.builtin.systemd:
+        name: ufw
+        state: stopped
+        enabled: false
+      ignore_errors: true
+
+    - name: Update apt cache and install dnsmasq and apache2
+      ansible.builtin.apt:
+        name:
+          - dnsmasq
+          - apache2
+        state: present
+        update_cache: true
+
+    - name: Create required directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - /srv/tftp
+        - /srv/images
+        - /srv/ks
+
+    - name: Copy dnsmasq PXE configuration
+      ansible.builtin.copy:
+        src: files/pxe.conf
+        dest: /etc/dnsmasq.d/pxe.conf
+        mode: '0644'
+      notify: Restart dnsmasq
+
+    - name: Download and extract Ubuntu 24.04 netboot files
+      ansible.builtin.unarchive:
+        src: http://cdimage.ubuntu.com/ubuntu-server/daily-live/current/noble-netboot-amd64.tar.gz
+        dest: /srv/tftp
+        remote_src: true
+        creates: /srv/tftp/amd64/pxelinux.0
+
+    - name: Copy PXE default boot menu
+      ansible.builtin.copy:
+        src: files/default
+        dest: /srv/tftp/amd64/pxelinux.cfg/default
+        mode: '0644'
+
+    - name: Download Ubuntu 24.04 Live Server ISO
+      ansible.builtin.get_url:
+        url: http://cdimage.ubuntu.com/ubuntu-server/daily-live/current/noble-live-server-amd64.iso
+        dest: /srv/images/noble-live-server-amd64.iso
+        mode: '0644'
+
+    - name: Copy Apache ks-server virtual host config
+      ansible.builtin.copy:
+        src: files/ks-server.conf
+        dest: /etc/apache2/sites-available/ks-server.conf
+        mode: '0644'
+      notify: Restart apache2
+
+    - name: Enable ks-server site in Apache
+      ansible.builtin.command:
+        cmd: a2ensite ks-server.conf
+        creates: /etc/apache2/sites-enabled/ks-server.conf
+      notify: Restart apache2
+
+    - name: Copy autoinstall user-data
+      ansible.builtin.copy:
+        src: files/user-data
+        dest: /srv/ks/user-data
+        mode: '0644'
+
+    - name: Create empty meta-data file
+      ansible.builtin.file:
+        path: /srv/ks/meta-data
+        state: touch
+        mode: '0644'
+        modification_time: preserve
+        access_time: preserve
+
+  handlers:
+    - name: Restart dnsmasq
+      ansible.builtin.systemd:
+        name: dnsmasq
+        state: restarted
+
+    - name: Restart apache2
+      ansible.builtin.systemd:
+        name: apache2
+        state: restarted
