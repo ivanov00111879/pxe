@@ -20,7 +20,7 @@ Vagrant.configure("2") do |config|
   end
 
   config.vm.define "pxeclient" do |pxeclient|
-    pxeclient.vm.box = 'bento/ubuntu-22.04'
+    pxeclient.vm.box = 'ubuntu-26'
     pxeclient.vm.host_name = 'pxeclient'
     pxeclient.vm.network :private_network, ip: "10.0.0.21"
 

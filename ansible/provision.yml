@@ -2,6 +2,9 @@
 - name: Configure PXE Server for Ubuntu 24.04 Autoinstall
   hosts: pxeserver
   become: true
+  vars:
+    ubuntu_version: "24.04.5"
+    ubuntu_mirror: "https://releases.ubuntu.com/{{ ubuntu_version }}"
 
   tasks:
     - name: Stop and disable ufw
@@ -9,7 +12,7 @@
         name: ufw
         state: stopped
         enabled: false
-      ignore_errors: true
+      failed_when: false
 
     - name: Update apt cache and install dnsmasq and apache2
       ansible.builtin.apt:
@@ -25,7 +28,7 @@
         state: directory
         mode: '0755'
       loop:
-        - /srv/tftp
+        - /srv/tftp/amd64/pxelinux.cfg
         - /srv/images
         - /srv/ks
 
@@ -36,12 +39,16 @@
         mode: '0644'
       notify: Restart dnsmasq
 
-    - name: Download and extract Ubuntu 24.04 netboot files
-      ansible.builtin.unarchive:
-        src: http://cdimage.ubuntu.com/ubuntu-server/daily-live/current/noble-netboot-amd64.tar.gz
-        dest: /srv/tftp
-        remote_src: true
-        creates: /srv/tftp/amd64/pxelinux.0
+    - name: Download Ubuntu 24.04 netboot files
+      ansible.builtin.get_url:
+        url: "{{ ubuntu_mirror }}/netboot/amd64/{{ item }}"
+        dest: "/srv/tftp/amd64/{{ item }}"
+        mode: '0644'
+      loop:
+        - linux
+        - initrd
+        - pxelinux.0
+        - ldlinux.c32
 
     - name: Copy PXE default boot menu
       ansible.builtin.copy:
@@ -51,8 +58,8 @@
 
     - name: Download Ubuntu 24.04 Live Server ISO
       ansible.builtin.get_url:
-        url: http://cdimage.ubuntu.com/ubuntu-server/daily-live/current/noble-live-server-amd64.iso
-        dest: /srv/images/noble-live-server-amd64.iso
+        url: "{{ ubuntu_mirror }}/ubuntu-{{ ubuntu_version }}-live-server-amd64.iso"
+        dest: "/srv/images/ubuntu-{{ ubuntu_version }}-live-server-amd64.iso"
         mode: '0644'
 
     - name: Copy Apache ks-server virtual host config
